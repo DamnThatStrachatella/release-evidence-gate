@@ -1,0 +1,41 @@
+name: Release gate contracts
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ['3.10', '3.12']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install pinned check tools
+        run: python -m pip install -r requirements-dev.txt
+      - name: Lint
+        run: python -m ruff check .
+      - name: Runner regressions
+        run: python -B -X utf8 -m unittest discover -s tests -v
+      - name: Sample behavior
+        run: python -B -X utf8 -m unittest sample.test_policy -v
+      - name: Passing and blocking contracts
+        run: python -B -X utf8 scripts/check_demo.py --output .runs/acceptance
+      - name: Rehearsed source-change contracts
+        run: python -B -X utf8 scripts/check_change.py --output .runs/changes --allow-local-execution
+      - name: Preserve diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: evidence-${{ matrix.os }}-${{ matrix.python }}
+          path: |
+            .runs/acceptance
+            .runs/changes
+          retention-days: 7
